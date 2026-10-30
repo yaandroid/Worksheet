@@ -119,3 +119,34 @@ body{overflow-x:hidden}
 .statusbar #tabs{width:100%;padding:5px 58px 0 8px;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}
 .statusbar #tabs .sheettab{flex:0 0 auto;max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusbar #status{width:100%;text-align:center;padding:2px 12px 5px 12px;font-size:10px;line-height:1.3;opacity:.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ======================================================================
+   Toolbars docked to the BOTTOM (brand/title + formula bar stay on top).
+   body is a flex column, so `order` re-stacks the bars without moving DOM.
+   ====================================================================== */
+.apphead{display:flex;align-items:center;gap:8px;background:var(--navy);
+  padding:10px 60px 10px 12px;flex:0 0 auto;order:0;overflow:hidden;
+  box-shadow:0 1px 0 rgba(0,0,0,.25)}
+.apphead .brand{font-size:15px;font-weight:700;color:#fff;white-space:nowrap;gap:7px;display:flex;align-items:center}
+.apphead .brand .logo{width:24px;height:24px;border-radius:7px}
+.apphead #docTitle{color:#c9d4e8;font-size:12.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.formulabar{order:1}
+.aclist{order:2}
+.stage{order:3}
+.pdftools{order:4}
+.fmtbar{order:4}
+.texttools{order:4}
+.topbar{order:5}
+.statusbar{order:6}
+
+/* bars at the bottom get a top divider instead of a bottom one */
+.topbar{border-bottom:0;border-top:1px solid var(--line)}
+.pdftools,.fmtbar,.texttools{border-bottom:0;border-top:1px solid var(--line)}
+
+/* Save buttons look muted until there are unsaved changes, then light up */
+.btn.saveclean,.fbtn.saveclean{opacity:.5;filter:grayscale(.55)}
+
+/* credit link in the bottom status line */
+#status #creditLink{color:inherit;text-decoration:underline;text-underline-offset:2px}
+#status #creditLink:active{color:var(--saffron)}

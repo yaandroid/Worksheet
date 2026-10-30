@@ -42,7 +42,7 @@
   .loading{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);font-size:15px;background:var(--bg)}
   .loading.show{display:flex}
   /* function autocomplete */
-  .aclist{position:absolute;left:8px;right:8px;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:46vh;overflow:auto;display:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  .aclist{position:fixed;left:8px;right:8px;top:100px;z-index:40;background:var(--panel);border:1px solid var(--line);border-radius:8px;max-height:46vh;overflow:auto;display:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
   .aclist.show{display:block}
   .acitem{padding:10px 12px;border-bottom:1px solid var(--line);color:var(--txt);font-size:14px}
   .acitem .fn{color:var(--saffron);font-weight:600}
@@ -72,15 +72,18 @@
   .newcard .nm{font-size:13px;font-weight:600;text-align:center}
   .newsection{grid-column:1/-1;color:var(--muted);font-size:12px;font-weight:600;margin-top:6px;padding-left:2px}
   /* immersive full-screen toggle */
-  #fsBtn{position:fixed;right:12px;bottom:60px;z-index:55;width:44px;height:44px;border-radius:50%;border:none;background:rgba(14,24,48,.82);color:#fff;font-size:20px;box-shadow:0 2px 10px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
-  body.immersive .topbar, body.immersive .formulabar, body.immersive .fmtbar, body.immersive .statusbar, body.immersive #pdftools, body.immersive .texttools{display:none !important}
-  body.immersive #fsBtn{bottom:16px}
+  #fsBtn{position:fixed;right:12px;top:10px;z-index:55;width:40px;height:40px;border-radius:50%;border:none;background:rgba(14,24,48,.55);color:#fff;font-size:18px;box-shadow:0 2px 10px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+  body.immersive .apphead, body.immersive .topbar, body.immersive .formulabar, body.immersive .fmtbar, body.immersive .statusbar, body.immersive #pdftools, body.immersive .texttools{display:none !important}
+  body.immersive #fsBtn{top:10px}
 </style>
 </head>
 <body>
-  <div class="topbar">
+  <div class="apphead">
     <div class="brand"><span class="logo"></span> BRAHM Office</div>
     <span id="docTitle"></span>
+  </div>
+
+  <div class="topbar">
     <button class="btn" id="btnOpen">Open</button>
     <button class="btn" id="btnNew">New</button>
     <button class="btn" id="btnUndo" title="Undo">↶ Undo</button>
@@ -168,6 +171,7 @@
   <div class="texttools" id="texttools">
     <span id="textname">document.txt</span>
     <button class="fbtn" id="tUndo">↶</button>
+    <button class="fbtn" id="tFR" title="Find &amp; Replace">🔎 Find</button>
     <button class="fbtn accent" id="tSave">💾 Save</button>
   </div>
 
@@ -180,6 +184,7 @@
     <button class="fbtn" id="wH2" title="Heading 2">H2</button>
     <button class="fbtn" id="wP" title="Normal text">¶</button>
     <button class="fbtn" id="wUL" title="Bullet list">• List</button>
+    <button class="fbtn" id="wFR" title="Find &amp; Replace">🔎 Find</button>
     <button class="fbtn accent" id="wSave">💾 Save .docx</button>
     <button class="fbtn" id="wShare">↗ Share</button>
   </div>
@@ -197,7 +202,7 @@
 
   <div class="statusbar">
     <div class="sheettabs" id="tabs"></div>
-    <div id="status">BRAHM Office · Developed by Sandeep Kushwah</div>
+    <div id="status"><span id="statusMsg">BRAHM Office</span> · <a id="creditLink" href="https://brahminnerbrain.com">Developed by BrahmInnerBrain</a></div>
   </div>
 
   <button id="fsBtn" title="Full screen"></button>

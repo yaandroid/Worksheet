@@ -26,6 +26,11 @@ class DocActivity : AppCompatActivity() {
     // Pending bytes to write for a save
     private var saveBytes: ByteArray? = null
 
+    // Unsaved-changes state (kept in sync from the web layer via Bridge.onDirty)
+    private var webDirty = false
+    // When the user chose "Save" on the back-press dialog, finish once the save completes.
+    private var finishAfterSave = false
+
     private val openPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { feedUri(it) }
     }
@@ -42,11 +47,15 @@ class DocActivity : AppCompatActivity() {
     }
     private val savePicker = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val bytes = saveBytes; saveBytes = null
+        val wantFinish = finishAfterSave; finishAfterSave = false
         if (uri != null && bytes != null) {
             try { contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                webDirty = false
                 Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+                if (wantFinish) { finish(); return@registerForActivityResult }
             } catch (e: Exception) { Toast.makeText(this, "Save failed", Toast.LENGTH_LONG).show() }
         }
+        // if the user cancelled the save picker, stay on the document (don't exit)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -181,6 +190,18 @@ class DocActivity : AppCompatActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun ready() {}
+        /** Web layer reports whether the document has unsaved changes. */
+        @JavascriptInterface fun onDirty(dirty: Boolean) { webDirty = dirty }
+        /** Open an external URL (e.g. the developer credit link) in the browser. */
+        @JavascriptInterface fun openUrl(url: String) {
+            runOnUiThread {
+                try {
+                    var u = url.trim()
+                    if (!u.startsWith("http://") && !u.startsWith("https://")) u = "https://$u"
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+                } catch (_: Exception) { Toast.makeText(this@DocActivity, "Could not open link", Toast.LENGTH_SHORT).show() }
+            }
+        }
         @JavascriptInterface fun pickFile() {
             runOnUiThread {
                 try { openPicker.launch(arrayOf("*/*")) } catch (_: Exception) {}
@@ -269,6 +290,24 @@ class DocActivity : AppCompatActivity() {
     }
 
     override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else super.onBackPressed()
+        if (web.canGoBack()) { web.goBack(); return }
+        if (webDirty) { confirmExit(); return }
+        super.onBackPressed()
+    }
+
+    /** Ask to save unsaved changes before leaving. */
+    private fun confirmExit() {
+        try {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Save changes?")
+                .setMessage("You have unsaved changes. Save before leaving?")
+                .setPositiveButton("Save") { _, _ ->
+                    finishAfterSave = true
+                    web.evaluateJavascript("window.BrahmSaveCurrent && window.BrahmSaveCurrent();", null)
+                }
+                .setNegativeButton("Don't save") { _, _ -> webDirty = false; finish() }
+                .setNeutralButton("Cancel", null)
+                .show()
+        } catch (e: Exception) { finish() }
     }
 }

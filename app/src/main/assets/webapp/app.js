@@ -154,7 +154,39 @@
   let currentView = 'sheet', textFontSize = 15, htmlZoom = 1;
   function showSheet() { hideAll(); currentView = 'sheet'; canvas.style.display = 'block'; fbar.style.display = 'flex'; const tabsEl = document.getElementById('tabs'); if (tabsEl) tabsEl.style.display = 'flex'; resize(); draw(); }
   function showLoading(on) { loading.classList.toggle('show', on); }
-  function setStatus(s) { document.getElementById('status').textContent = s + ' · Developed by Sandeep Kushwah'; }
+  function setStatus(s) { const m = document.getElementById('statusMsg'); if (m) m.textContent = s; else document.getElementById('status').textContent = s; }
+
+  // ---- Credit link → open brahminnerbrain.com ----
+  (function () {
+    const cl = document.getElementById('creditLink');
+    if (cl) cl.addEventListener('click', function (e) {
+      e.preventDefault();
+      const u = 'https://brahminnerbrain.com';
+      try { if (AB && AB.openUrl) AB.openUrl(u); else window.open(u, '_blank'); } catch (err) {}
+    });
+  })();
+
+  // ---- Unsaved-changes tracking (Save enables on change; back asks to save) ----
+  var _dirty = false;
+  function refreshSaveButtons() {
+    ['btnSaveXlsx', 'wSave', 'tSave', 'pSave', 'pgSave'].forEach(function (id) {
+      const b = document.getElementById(id); if (b) b.classList.toggle('saveclean', !_dirty);
+    });
+  }
+  function setDirty(v) {
+    v = !!v; _dirty = v;
+    try { if (AB && AB.onDirty) AB.onDirty(v); } catch (e) {}
+    refreshSaveButtons();
+  }
+  window.BrahmIsDirty = function () { return _dirty; };
+  window.BrahmSaveCurrent = function () {
+    try {
+      if (currentView === 'sheet') saveAs('xlsx');
+      else if (currentView === 'word') document.getElementById('wSave').click();
+      else if (currentView === 'text') document.getElementById('tSave').click();
+      else if (currentView === 'pdf') { const pb = document.getElementById('pSave'); if (editMode && pb) pb.click(); else document.getElementById('btnToPdf').click(); }
+    } catch (e) {}
+  };
 
   // ---------- grid draw ----------
   function applyZoom() { cellW = Math.round(BASE_W * gridZoom); cellH = Math.round(BASE_H * gridZoom); rebuildGrid(); }
@@ -369,6 +401,7 @@
   function snapshot() {
     const snap = book.map(s => ({ name: s.name, cells: Array.from(s.cells.entries()).map(([k, v]) => [k, v.input]) }));
     undoStack.push({ active, data: snap }); if (undoStack.length > 60) undoStack.shift();
+    setDirty(true);
   }
   function restore(st) {
     book = st.data.map(sd => { const s = new E.Sheet(sd.name); sd.cells.forEach(([k, inp]) => s.cells.set(k, { input: inp, ast: undefined })); s.clearCache && s.clearCache(); return s; });
@@ -401,6 +434,7 @@
       d.addEventListener('mousedown', (ev) => { ev.preventDefault(); insertFn(fn); });
       aclist.appendChild(d);
     });
+    try { const fb = document.getElementById('fbar').getBoundingClientRect(); aclist.style.top = Math.max(0, fb.bottom) + 'px'; } catch (e) {}
     aclist.classList.add('show');
   });
   function insertFn(fn) {
@@ -517,6 +551,7 @@
   window.BrahmAuto = function (tool) { window.__brahmAuto = tool; };   // set before/with the file open
   window.BrahmNew = function (type) {
     const t = (type || '').toLowerCase();
+    setTimeout(() => { try { setDirty(false); } catch (e) {} }, 0);
     if (t === 'pdf') { newBlankPdf(); }
     else if (t === 'word' || t === 'doc') { showWord('<p><br></p>', 'Untitled.docx'); }
     else if (t === 'note' || t === 'text' || t === 'txt') { showEditableText('', 'Untitled note.txt'); }
@@ -526,6 +561,7 @@
   // pdf-lib load options — ignoreEncryption lets owner/permission-encrypted PDFs (e.g. bank statements) load & save.
   function loadOpts(pw) { const o = { ignoreEncryption: true }; if (pw) o.password = pw; return o; }
   function savePdfOut(nm, b64) {
+    setDirty(false);
     if (AB && AB.saveFile) AB.saveFile(nm, 'application/pdf', b64);
     else { const bin = atob(b64); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' })); a.download = nm; a.click(); }
   }
@@ -878,7 +914,7 @@
       // availCss = the true horizontal room (CSS px) — pSave re-fits the text to this using the REAL
       // embedded-font metrics, because canvas under-measures the save font and let text overflow.
       const a = { type: 'edittext', x, y, w, h, size, str: val, color, bg, fontFamily: fam, availCss: avail };
-      meta.annot.push(a); drawEditText(meta, a);
+      meta.annot.push(a); setDirty(true); drawEditText(meta, a);
       // hide every span in the run from the text layer so nothing shows/searches twice
       for (const s of spans) { if (s.dataset.orig == null) s.dataset.orig = s.textContent; s.textContent = (s === spans[0]) ? val : ''; }
       setStatus('Text changed · Save PDF to keep it');
@@ -939,18 +975,18 @@
       e.stopPropagation(); if (e.cancelable) e.preventDefault();
       if (editTool === 'text') {
         const str = prompt('Text to place on page:');
-        if (str && str.trim()) { const a = { type: 'text', x: p.x, y: p.y, color: pColorEl.value, size: 18, str: str }; meta.annot.push(a); drawTextAnnot(meta, a); }
+        if (str && str.trim()) { const a = { type: 'text', x: p.x, y: p.y, color: pColorEl.value, size: 18, str: str }; meta.annot.push(a); setDirty(true); drawTextAnnot(meta, a); }
         return;
       }
       if (editTool === 'sign') {
         if (!pendingSig) { setStatus('Tap ✍ Sign and draw your signature first'); return; }
         const w = pendingSig.w, h = pendingSig.h;
         const a = { type: 'image', x: p.x - w / 2, y: p.y - h / 2, w, h, img: pendingSig.img };
-        meta.annot.push(a); drawImageAnnot(meta, a); setStatus('Signature placed · tap again to add more, then Save PDF');
+        meta.annot.push(a); setDirty(true); drawImageAnnot(meta, a); setStatus('Signature placed · tap again to add more, then Save PDF');
         return;
       }
       drawing = true; curStroke = { type: editTool, color: pColorEl.value, w: +pSizeEl.value * (editTool === 'hl' ? 3 : 1), pts: [p] };
-      meta.annot.push(curStroke); strokeSeg(meta, curStroke, p, p);
+      meta.annot.push(curStroke); setDirty(true); strokeSeg(meta, curStroke, p, p);
     }, { passive: false });
     cv.addEventListener('touchmove', (e) => {
       if (!editMode || !drawing || e.touches.length > 1 || !curStroke) return;
@@ -978,9 +1014,9 @@
   document.getElementById('pUndo').onclick = () => {
     let m = pageMeta[lastPage];
     if (!m || !m.annot.length) m = pageMeta.find(x => x.annot.length);
-    if (m && m.annot.length) { m.annot.pop(); redrawPage(m); }
+    if (m && m.annot.length) { m.annot.pop(); setDirty(true); redrawPage(m); }
   };
-  document.getElementById('pClear').onclick = () => { pageMeta.forEach(m => { if (m.annot.length) { m.annot = []; redrawPage(m); } }); setStatus('Annotations cleared'); };
+  document.getElementById('pClear').onclick = () => { pageMeta.forEach(m => { if (m.annot.length) { m.annot = []; redrawPage(m); } }); setDirty(true); setStatus('Annotations cleared'); };
   // ---------- Signature / stamp ----------
   let pendingSig = null;
   (function signModule() {
@@ -1452,7 +1488,7 @@
       : low.endsWith('.json') ? 'application/json' : 'text/plain';
     if (AB && AB.saveFile) AB.saveFile(textName, mime, b64);
     else { const a = document.createElement('a'); a.href = 'data:' + mime + ';base64,' + b64; a.download = textName; a.click(); }
-    clearRecovery(); setStatus('Saved ' + textName);
+    clearRecovery(); setDirty(false); setStatus('Saved ' + textName);
   };
   function showHtml(s) { hideAll(); currentView = 'html'; htmlZoom = 1; htmlview.style.zoom = 1; htmlview.style.display = 'block'; htmlview.srcdoc = s; zoombar.classList.add('show'); setStatus('HTML'); }
   function showMarkdown(s) { showHtml('<pre style="white-space:pre-wrap;font-family:sans-serif;padding:14px;font-size:15px;line-height:1.6">' + s.replace(/[&<>]/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[m])) + '</pre>'); }
@@ -1505,7 +1541,7 @@
       const nm = wordName.replace(/\.(docx?|rtf)$/i, '') + '-edited.docx';
       if (AB && AB.saveFile) AB.saveFile(nm, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', b64);
       else { const u = b64ToBytes(b64); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); a.download = nm; a.click(); }
-      clearRecovery(); setStatus('Saved ' + nm);
+      clearRecovery(); setDirty(false); setStatus('Saved ' + nm);
     } catch (e) { setStatus('Save failed: ' + e.message); }
     showLoading(false);
   };
@@ -1538,6 +1574,7 @@
   function scheduleRecovery() { clearTimeout(recoverTimer); recoverTimer = setTimeout(saveRecovery, 1200); }
   function clearRecovery() { try { localStorage.removeItem(RECOVERY_KEY); } catch (e) {} }
   try { textview.addEventListener('input', scheduleRecovery); wordview.addEventListener('input', scheduleRecovery); } catch (e) {}
+  try { textview.addEventListener('input', () => setDirty(true)); wordview.addEventListener('input', () => setDirty(true)); } catch (e) {}
   function offerRecovery() {
     let snap = null; try { snap = JSON.parse(localStorage.getItem(RECOVERY_KEY) || 'null'); } catch (e) {}
     if (!snap || !('' + (snap.content || '')).trim()) return;
@@ -1740,6 +1777,7 @@
     const name = 'BRAHM-Office.' + ext; const mime = ext === 'csv' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     if (AB && AB.saveFile) AB.saveFile(name, mime, out);
     else { const bin = atob(out); const arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([arr])); a.download = name; a.click(); }
+    setDirty(false);
   }
 
   // ---------- entry ----------
@@ -1748,7 +1786,7 @@
     try {
       const bin = atob(b64); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const n = (name || '').toLowerCase();
-      setDocTitle(name);
+      setDocTitle(name); setDirty(false);
       if (n.endsWith('.pdf')) { clearImages(); openPdf(bytes, name); }
       else if (n.endsWith('.xlsx') || n.endsWith('.xls') || n.endsWith('.xlsm')) { showSheet(); loadWorkbook(bytes, name); extractImages(bytes); }
       else if (n.endsWith('.csv') || n.endsWith('.tsv')) { clearImages(); loadCsv(new TextDecoder().decode(bytes), name); }
@@ -2000,26 +2038,82 @@
   const frmodal = document.getElementById('frmodal');
   let frPos = { r: -1, c: -1 };
   function frCells() { const s = sheet(); let mr = 0, mc = 0; for (const k of s.cells.keys()) { const r = Math.floor(k / E.MAX_COLS), c = k % E.MAX_COLS; if (r > mr) mr = r; if (c > mc) mc = c; } return { s, mr, mc }; }
+  function frStat(t) { const el = document.getElementById('frStat'); if (el) el.textContent = t; }
+  // ---- Word (contenteditable) find/replace ----
+  function wordPageEl() { return wordview.querySelector('.page'); }
+  function frWordNodes() { const p = wordPageEl(); if (!p) return []; const out = []; const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null); let n; while (n = w.nextNode()) out.push(n); return out; }
+  function frSelectRange(node, a, b) { try { const r = document.createRange(); r.setStart(node, a); r.setEnd(node, b); const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); const el = node.parentElement; if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); } catch (e) {} }
+  function frWordFind() {
+    const q = document.getElementById('frFind').value; if (!q) return false;
+    const p = wordPageEl(); if (!p) { frStat('Open a document first'); return false; }
+    const ql = q.toLowerCase(), nodes = frWordNodes(); if (!nodes.length) { frStat('No more matches'); return false; }
+    const sel = window.getSelection(); let startIdx = 0, startOff = 0;
+    if (sel && sel.rangeCount && p.contains(sel.anchorNode)) { for (let i = 0; i < nodes.length; i++) { if (nodes[i] === sel.anchorNode || nodes[i] === sel.focusNode) { startIdx = i; startOff = Math.max(sel.anchorOffset, sel.focusOffset); break; } } }
+    for (let i = startIdx; i < nodes.length; i++) { const t = nodes[i].nodeValue, from = (i === startIdx ? startOff : 0); const pos = t.toLowerCase().indexOf(ql, from); if (pos >= 0) { frSelectRange(nodes[i], pos, pos + q.length); frStat('Found'); return true; } }
+    for (let i = 0; i <= startIdx && i < nodes.length; i++) { const pos = nodes[i].nodeValue.toLowerCase().indexOf(ql); if (pos >= 0) { frSelectRange(nodes[i], pos, pos + q.length); frStat('Found (from top)'); return true; } }
+    frStat('No more matches'); return false;
+  }
+  function frWordReplaceOne() {
+    const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && sel.toString().toLowerCase() === q.toLowerCase()) { const r = sel.getRangeAt(0); r.deleteContents(); r.insertNode(document.createTextNode(rep)); sel.collapseToEnd(); setDirty(true); }
+    frWordFind();
+  }
+  function frWordReplaceAll() {
+    const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
+    const ql = q.toLowerCase(); let n = 0;
+    frWordNodes().forEach(node => { const t = node.nodeValue; if (t.toLowerCase().indexOf(ql) < 0) return; let out = '', i = 0; const low = t.toLowerCase(); while (true) { const pos = low.indexOf(ql, i); if (pos < 0) { out += t.slice(i); break; } out += t.slice(i, pos) + rep; i = pos + q.length; n++; } node.nodeValue = out; });
+    if (n) setDirty(true); frStat(n + ' replaced');
+  }
+  // ---- plain text (textarea) find/replace ----
+  function frTextFind() {
+    const q = document.getElementById('frFind').value; if (!q) return false;
+    const val = textview.value, ql = q.toLowerCase(); let pos = val.toLowerCase().indexOf(ql, textview.selectionEnd || 0);
+    if (pos < 0) pos = val.toLowerCase().indexOf(ql, 0);
+    if (pos < 0) { frStat('No more matches'); return false; }
+    textview.focus(); textview.setSelectionRange(pos, pos + q.length); frStat('Found'); return true;
+  }
+  function frTextReplaceOne() {
+    const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
+    const s = textview.selectionStart, e = textview.selectionEnd;
+    if (textview.value.substring(s, e).toLowerCase() === q.toLowerCase()) { textview.setRangeText(rep, s, e, 'end'); setDirty(true); }
+    frTextFind();
+  }
+  function frTextReplaceAll() {
+    const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
+    const ql = q.toLowerCase(), v = textview.value; let out = '', i = 0, n = 0; const low = v.toLowerCase();
+    while (true) { const pos = low.indexOf(ql, i); if (pos < 0) { out += v.slice(i); break; } out += v.slice(i, pos) + rep; i = pos + q.length; n++; }
+    if (n) { textview.value = out; setDirty(true); } frStat(n + ' replaced');
+  }
+  // ---- dispatchers (sheet / word / text) ----
   function frFindNext() {
+    if (currentView === 'word') return frWordFind();
+    if (currentView === 'text') return frTextFind();
     const q = document.getElementById('frFind').value; if (!q) return;
     const { s, mr, mc } = frCells(); const ql = q.toLowerCase();
     let sr = frPos.r, sc = frPos.c + 1;
-    for (let r = Math.max(0, sr); r <= mr; r++) { for (let c = (r === sr ? sc : 0); c <= mc; c++) { if ((s.raw(r, c) || '').toLowerCase().includes(ql)) { frPos = { r, c }; select(r, c); document.getElementById('frStat').textContent = 'Found at ' + E.colName(c) + (r + 1); return true; } } }
-    frPos = { r: -1, c: -1 }; document.getElementById('frStat').textContent = 'No more matches'; return false;
+    for (let r = Math.max(0, sr); r <= mr; r++) { for (let c = (r === sr ? sc : 0); c <= mc; c++) { if ((s.raw(r, c) || '').toLowerCase().includes(ql)) { frPos = { r, c }; select(r, c); frStat('Found at ' + E.colName(c) + (r + 1)); return true; } } }
+    frPos = { r: -1, c: -1 }; frStat('No more matches'); return false;
   }
   function frReplaceOne() {
+    if (currentView === 'word') return frWordReplaceOne();
+    if (currentView === 'text') return frTextReplaceOne();
     const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
     const s = sheet(); const cur = s.raw(selR, selC);
     if (cur && cur.toLowerCase().includes(q.toLowerCase())) { snapshot(); s.set(selR, selC, cur.split(q).join(rep)); frPos = { r: selR, c: selC }; }
     frFindNext();
   }
   function frReplaceAll() {
+    if (currentView === 'word') return frWordReplaceAll();
+    if (currentView === 'text') return frTextReplaceAll();
     const q = document.getElementById('frFind').value, rep = document.getElementById('frRepl').value; if (!q) return;
     const { s, mr, mc } = frCells(); let n = 0; snapshot();
     for (let r = 0; r <= mr; r++) for (let c = 0; c <= mc; c++) { const v = s.raw(r, c); if (v && v.toLowerCase().includes(q.toLowerCase())) { s.set(r, c, v.split(q).join(rep)); n++; } }
-    draw(); document.getElementById('frStat').textContent = n + ' replaced';
+    draw(); frStat(n + ' replaced');
   }
-  document.getElementById('fFR').onclick = () => { frPos = { r: -1, c: -1 }; document.getElementById('frStat').textContent = ''; frmodal.classList.add('show'); };
+  function openFR() { frPos = { r: -1, c: -1 }; frStat(''); frmodal.classList.add('show'); setTimeout(() => { const f = document.getElementById('frFind'); if (f) f.focus(); }, 60); }
+  document.getElementById('fFR').onclick = openFR;
+  { const w = document.getElementById('wFR'); if (w) w.onclick = openFR; const t = document.getElementById('tFR'); if (t) t.onclick = openFR; }
   document.getElementById('frClose').onclick = () => frmodal.classList.remove('show');
   frmodal.addEventListener('click', (e) => { if (e.target === frmodal) frmodal.classList.remove('show'); });
   document.getElementById('frNext').onclick = frFindNext;
@@ -2256,5 +2350,6 @@
     showLoading(false);
   };
 
+  try { refreshSaveButtons(); } catch (e) {}
   if (AB && AB.ready) AB.ready();
 })();
