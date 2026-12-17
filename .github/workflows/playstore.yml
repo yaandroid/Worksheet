@@ -1,8 +1,9 @@
 name: BRAHM Office — Play Store (AAB)
+# Future release builds with your PERMANENT key.
+# One-time: add secret BRAHM_KEYSTORE_B64 (base64 of brahm-release.jks) in
+# Settings → Secrets and variables → Actions. Then run this workflow.
 on:
   workflow_dispatch:
-  push:
-    paths: ['.playstore-build']
 permissions:
   contents: write
 jobs:
@@ -15,12 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Generate release keystore (captured securely below)
+      - name: Restore permanent keystore from secret
+        run: echo "${{ secrets.BRAHM_KEYSTORE_B64 }}" | base64 -d > brahm-release.jks
+      - name: Check secret present
         run: |
-          keytool -genkeypair -v -keystore brahm-release.jks -alias brahm \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass brahm2026 -keypass brahm2026 \
-            -dname "CN=BRAHM Office, O=Brahm InnerBrain Technologies Pvt. Ltd., L=Ahmedabad, S=Gujarat, C=IN"
+          [ -s brahm-release.jks ] || { echo "::error::Add secret BRAHM_KEYSTORE_B64"; exit 1; }
       - name: Build signed AAB + APK
         env:
           BRAHM_KEYSTORE: ${{ github.workspace }}/brahm-release.jks
@@ -30,22 +30,12 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace
-      - name: Encrypt the keystore (only the kit owner can decrypt)
-        run: |
-          openssl smime -encrypt -binary -aes-256-cbc -in brahm-release.jks \
-            -out brahm-release.jks.enc -outform DER .playstore/capture-cert.pem
       - name: Collect outputs
         run: |
           mkdir -p out
           cp "$(find app/build/outputs/bundle/release -name '*.aab' | head -1)" out/BRAHM-Office-1.1.aab
           cp "$(find app/build/outputs/apk/release   -name '*.apk' | head -1)" out/BRAHM-Office-1.1.apk
-          cp brahm-release.jks.enc out/
-          ls -la out
-      - name: Publish to release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: playstore-latest
-          name: BRAHM Office — Play Store build
-          files: out/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: BRAHM-Office-Play
+          path: out/*
