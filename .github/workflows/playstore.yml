@@ -1,0 +1,55 @@
+name: BRAHM Office — Play Store (AAB)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.playstore-build']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Restore permanent keystore from secret
+        run: |
+          echo "${{ secrets.BRAHM_KEYSTORE_B64 }}" | base64 -d > brahm-release.jks || true
+      - name: Check secret is set
+        run: |
+          if [ ! -s brahm-release.jks ]; then
+            echo "::error::Secret BRAHM_KEYSTORE_B64 is missing/empty. Add it in Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          echo "keystore bytes: $(wc -c < brahm-release.jks)"
+      - name: Build signed AAB + APK
+        env:
+          BRAHM_KEYSTORE: ${{ github.workspace }}/brahm-release.jks
+          BRAHM_KS_PASS: brahm2026
+          BRAHM_KEY_ALIAS: brahm
+          BRAHM_KEY_PASS: brahm2026
+        run: |
+          chmod +x ./gradlew
+          ./gradlew bundleRelease assembleRelease --no-daemon --stacktrace
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          cp "$(find app/build/outputs/bundle/release -name '*.aab' | head -1)" out/BRAHM-Office-1.1.aab
+          cp "$(find app/build/outputs/apk/release   -name '*.apk' | head -1)" out/BRAHM-Office-1.1.apk
+          ls -la out
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: BRAHM-Office-Play
+          path: out/*
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: playstore-latest
+          name: BRAHM Office — Play Store build
+          files: out/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
